@@ -1,0 +1,33 @@
+{
+	"schemaVersion": 1,
+	"id": "kotaevent",
+	"version": "${version}",
+	"name": "KotaEvent",
+	"description": "Автоматический трекер ивентов\n\nАвтоматически отслеживает системные сообщения серверов FunTime, HolyWorld и ReallyWorld, после чего моментально ставит метку на ивент.\n\nНастройки мода открываются на G (в настройках майнкрафта можно изменить)\n\nСделано учениками Kota Academy (@kotaacademy)",
+	"authors": [
+	],
+	"contact": {
+
+	},
+	"license": "EULA",
+	"icon": "assets/kotaevent/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"net.arm.KotaEvent"
+		],
+		"fabric-datagen": [
+			"net.arm.KotaEventDataGenerator"
+		],
+		"client": ["net.arm.client.ArmEventClient"]
+	},
+	"mixins": [
+		"kotaevent.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.14.25",
+		"minecraft": "~1.21.4",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
