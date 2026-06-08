@@ -9,13 +9,28 @@ import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
 public class ChatCoordsIntercepter {
 
     private static final Pattern STRICT_COORDS_PATTERN = Pattern.compile(
-            "(-?\\d+)(?:\\s*,?\\s*)(?:(-?\\d+)|([~*]))?(?:\\s*,?\\s*)(-?\\d+)",
+            "(?<!\\w)(-?\\d+)[\\s,]+(?:(-?\\d+|[~*])[\\s,]+)?(-?\\d+)(?!\\w)",
             Pattern.CASE_INSENSITIVE
     );
+
+    private static class CoordMatch {
+        final int start;
+        final int end;
+        final String command;
+
+        CoordMatch(int start, int end, String command) {
+            this.start = start;
+            this.end = end;
+            this.command = command;
+        }
+    }
 
     public static Text modifyMessage(Text message) {
         if (message == null) return null;
@@ -31,56 +46,81 @@ public class ChatCoordsIntercepter {
             return message;
         }
 
-        MutableText result = Text.empty();
-        int lastIndex = 0;
+        List<CoordMatch> matches = new ArrayList<>();
         matcher.reset();
 
         MinecraftClient client = MinecraftClient.getInstance();
 
         while (matcher.find()) {
-            if (matcher.start() > lastIndex) {
-                result.append(Text.literal(rawText.substring(lastIndex, matcher.start())));
-            }
+            String cleanX = matcher.group(1);
+            String groupY = matcher.group(2);
+            String cleanZ = matcher.group(3);
 
-            String origMatch = matcher.group();
-            String groupX = matcher.group(1);
-            String groupYNum = matcher.group(2);
-            String groupYSym = matcher.group(3);
-            String groupZ = matcher.group(4);
-
-            String cleanX = groupX;
             String cleanY;
-            String cleanZ;
-
-            if (groupYNum != null || groupYSym != null) {
-                cleanZ = groupZ;
-                if (groupYNum != null) {
-                    cleanY = groupYNum;
-                } else {
+            if (groupY != null) {
+                if (groupY.equals("~") || groupY.equals("*")) {
                     cleanY = (client.player != null) ? String.valueOf((int) client.player.getY()) : "70";
+                } else {
+                    cleanY = groupY;
                 }
             } else {
-                cleanZ = groupZ;
                 cleanY = (client.player != null) ? String.valueOf((int) client.player.getY()) : "70";
             }
 
             String command = String.format("/kotaevent add \"Чат-Метка\" %s %s %s", cleanX, cleanY, cleanZ);
-
-            Style style = Style.EMPTY
-                    .withColor(0xFF00E3D1)
-                    .withUnderline(true)
-                    .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command))
-                    .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Text.literal("§bСоздать метку?")));
-
-            MutableText clickableCoords = Text.literal(origMatch).setStyle(style);
-            result.append(clickableCoords);
-
-            lastIndex = matcher.end();
+            matches.add(new CoordMatch(matcher.start(), matcher.end(), command));
         }
 
-        if (lastIndex < rawText.length()) {
-            result.append(Text.literal(rawText.substring(lastIndex)));
-        }
+        MutableText result = Text.empty();
+        int[] globalIndex = {0};
+
+        message.visit((style, part) -> {
+            int len = part.length();
+            int partStart = globalIndex[0];
+            int currentLocalIdx = 0;
+
+            while (currentLocalIdx < len) {
+                int currentGlobalIdx = partStart + currentLocalIdx;
+
+                CoordMatch activeMatch = null;
+                for (CoordMatch m : matches) {
+                    if (currentGlobalIdx >= m.start && currentGlobalIdx < m.end) {
+                        activeMatch = m;
+                        break;
+                    }
+                }
+
+                if (activeMatch != null) {
+                    int localMatchEnd = Math.min(len, activeMatch.end - partStart);
+                    String sub = part.substring(currentLocalIdx, localMatchEnd);
+
+                    Style coordStyle = style
+                            .withColor(0xFF00E3D1)
+                            .withUnderline(true)
+                            .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, activeMatch.command))
+                            .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Text.literal("§bСоздать метку?")));
+
+                    result.append(Text.literal(sub).setStyle(coordStyle));
+                    currentLocalIdx = localMatchEnd;
+                } else {
+                    int nextMatchStart = len;
+                    for (CoordMatch m : matches) {
+                        if (m.start > currentGlobalIdx) {
+                            int relativeStart = m.start - partStart;
+                            if (relativeStart < nextMatchStart) {
+                                nextMatchStart = relativeStart;
+                            }
+                        }
+                    }
+                    String sub = part.substring(currentLocalIdx, nextMatchStart);
+                    result.append(Text.literal(sub).setStyle(style));
+                    currentLocalIdx = nextMatchStart;
+                }
+            }
+
+            globalIndex[0] += len;
+            return Optional.empty();
+        }, Style.EMPTY);
 
         return result;
     }

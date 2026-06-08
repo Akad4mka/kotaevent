@@ -5,15 +5,14 @@ import com.google.gson.GsonBuilder;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.arm.client.gui.EventConfigScreen;
 import net.arm.client.render.WorldMarkerRenderer;
-import net.arm.client.util.FunTimeEventParser;
-import net.arm.client.util.HolyWorldEventParser;
-import net.arm.client.util.ReallyWorldEventParser;
+import net.arm.client.util.*;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
@@ -57,7 +56,7 @@ public class ArmEventClient implements ClientModInitializer {
     }
 
     public static class Config {
-        public boolean isEventEnabled = false;
+        public boolean isEventEnabled = true;
         public boolean isAutoMarkersEnabled = false;
         public List<Marker> markers = new ArrayList<>();
         public float markerScale = 1.0f;
@@ -103,6 +102,12 @@ public class ArmEventClient implements ClientModInitializer {
     public void onInitializeClient() {
         loadConfig();
 
+        RemoteConfigManager.loadRemoteConfigAsync();
+
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            RemoteConfigManager.loadRemoteConfigAsync();
+        });
+
         openEventGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.arm.open_event_gui",
                 InputUtil.Type.KEYSYM,
@@ -123,10 +128,8 @@ public class ArmEventClient implements ClientModInitializer {
                                                                 String y = StringArgumentType.getString(context, "y");
                                                                 String z = StringArgumentType.getString(context, "z");
 
-                                                                Marker newMarker = new Marker(name, x, y, z);
+                                                                Marker newMarker = new Marker(name, x, y, z, 0xFF00E3D1);
                                                                 config.markers.add(newMarker);
-
-                                                                config.markers.add(new ArmEventClient.Marker(name, x, y, z, 0xFF00E3D1));
                                                                 saveConfig();
 
                                                                 context.getSource().sendFeedback(Text.literal(
@@ -144,7 +147,7 @@ public class ArmEventClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (openEventGuiKey.wasPressed()) {
-                client.setScreen(new EventConfigScreen(Text.literal("Event Config")));
+                client.setScreen(new net.arm.client.gui.EventConfigScreen(Text.literal("Event Config")));
             }
 
             if (config.isEventEnabled && !config.markers.isEmpty()) {
@@ -159,15 +162,13 @@ public class ArmEventClient implements ClientModInitializer {
         ClientReceiveMessageEvents.GAME.register((text, overlay) -> {
             if (config.isEventEnabled && config.isAutoMarkersEnabled) {
                 String rawText = text.getString();
-                FunTimeEventParser.handleChatMessage(rawText);
-                HolyWorldEventParser.handleChatMessage(rawText);
-                ReallyWorldEventParser.handleChatMessage(rawText);
+                UniversalEventParser.handleChatMessage(rawText);
             }
         });
 
         WorldRenderEvents.END.register(context -> {
             if (config.isEventEnabled && !config.markers.isEmpty()) {
-                WorldMarkerRenderer.render(context, config.markers);
+                net.arm.client.render.WorldMarkerRenderer.render(context, config.markers);
             }
         });
     }

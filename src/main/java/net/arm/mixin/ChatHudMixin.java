@@ -1,9 +1,7 @@
 package net.arm.mixin;
 
 import net.arm.client.util.ChatCoordsIntercepter;
-import net.arm.client.util.FunTimeEventParser;
-import net.arm.client.util.HolyWorldEventParser;
-import net.arm.client.util.ReallyWorldEventParser;
+import net.arm.client.util.UniversalEventParser; // Подключаем наш новый универсальный парсер
 import net.minecraft.client.gui.hud.ChatHud;
 import net.minecraft.client.gui.hud.MessageIndicator;
 import net.minecraft.network.message.MessageSignatureData;
@@ -27,9 +25,8 @@ public class ChatHudMixin {
     private void onAddMessage(Text message, @Nullable MessageSignatureData signatureData, @Nullable MessageIndicator indicator, CallbackInfo ci) {
         if (message != null) {
             String rawText = message.getString();
-            FunTimeEventParser.handleChatMessage(rawText);
-            HolyWorldEventParser.handleChatMessage(rawText);
-            ReallyWorldEventParser.handleChatMessage(rawText);
+
+            UniversalEventParser.handleChatMessage(rawText);
         }
     }
 }
